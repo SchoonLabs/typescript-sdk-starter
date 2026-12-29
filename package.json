@@ -8,9 +8,14 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "files": [
@@ -19,42 +24,50 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/schoonlabs/typescript-sdk-starter.git"
+    "url": "git+https://github.com/SchoonLabs/typescript-sdk-starter.git"
   },
   "bugs": {
-    "url": "https://github.com/schoonlabs/typescript-sdk-starter/issues"
+    "url": "https://github.com/SchoonLabs/typescript-sdk-starter/issues"
   },
-  "homepage": "https://github.com/schoonlabs/typescript-sdk-starter#readme",
+  "homepage": "https://github.com/SchoonLabs/typescript-sdk-starter#readme",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=20.0.0",
-    "pnpm": ">=9.0.0"
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "build": "tsup",
-    "postbuild": "node -e \"const fs = require('fs'); const files = ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts']; files.forEach(f => { if (!fs.existsSync(f)) throw new Error('Missing: ' + f); }); console.log('✓ Build verification passed');\"",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "postbuild": "node -e \"const fs = require('node:fs'); const files = ['dist/index.js', 'dist/index.cjs', 'dist/index.d.ts', 'dist/index.d.cts']; for (const f of files) { const stat = fs.statSync(f); if (stat.size === 0) throw new Error('Empty build output: ' + f); } console.log('Build verification passed:', files.join(', '));\"",
+    "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:examples": "tsx examples/basic.ts && tsx examples/advanced.ts",
+    "test:consumers": "node scripts/test-consumers.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "clean": "rm -rf dist",
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^24.10.1",
-    "@typescript-eslint/eslint-plugin": "^8.46.4",
-    "@typescript-eslint/parser": "^8.46.4",
-    "eslint": "^9.39.1",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.4",
-    "prettier": "^3.6.2",
-    "tsup": "^8.5.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "prettier": "^3.10.3",
+    "tsdown": "^0.23.13",
+    "tsx": "^4.23.18",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.8"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "typescript",

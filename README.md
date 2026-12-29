@@ -1,126 +1,141 @@
 # TypeScript SDK Starter
 
-[![CI](https://github.com/yourusername/typescript-sdk-starter/workflows/CI/badge.svg)](https://github.com/yourusername/typescript-sdk-starter/actions)
-[![npm version](https://badge.fury.io/js/typescript-sdk-starter.svg)](https://www.npmjs.com/package/typescript-sdk-starter)
+[![CI](https://github.com/SchoonLabs/typescript-sdk-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/SchoonLabs/typescript-sdk-starter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A modern, lightweight TypeScript SDK starter template with all the best practices. Use this as a foundation for building your own TypeScript SDKs and libraries.
+A modern, runtime-portable TypeScript SDK starter template with strict type checking, dual ESM/CommonJS distribution, offline examples, and clean-room tarball consumer verification.
 
 ## Features
 
-- 📦 [tsup](https://github.com/egoist/tsup) for fast, zero-config bundling
-- ⚡️ [Vitest](https://vitest.dev/) for blazing fast testing with coverage support
-- 📝 TypeScript strict mode enabled
-- 🔨 ESLint + Prettier for code quality and formatting
-- 📋 Example usage included
-- 🚀 GitHub Actions CI with multi-Node version testing
-- 📦 pnpm for fast, efficient package management
-- 🎯 Dual package support (ESM + CommonJS)
-- 🌳 Tree-shakeable with proper `sideEffects` configuration
-- ✅ Build verification to ensure all outputs are generated
+- **[tsdown](https://tsdown.dev/)** powered by Rolldown for fast, neutral-platform dual ESM + CJS bundling and per-format `.d.ts` / `.d.cts` declarations
+- **[Vitest](https://vitest.dev/) + `@vitest/coverage-v8`** for fast offline unit testing and v8 coverage reporting
+- **Strict TypeScript** (`strict`, `noUncheckedIndexedAccess`, `isolatedModules`, `verbatimModuleSyntax`) covering `src/`, `tests/`, and `examples/`
+- **ESLint + Prettier** with `format:check` enforced across source, tests, examples, and scripts
+- **Portable across runtimes** — verified for Node.js, modern browsers, and edge/Worker bundles with zero Node.js polyfills
+- **Safe by default** — pluggable `fetch` transport, RFC 2606 example default URL, offline fake transport for examples, and redacted config/errors
+- **Clean-room consumer tests** (`pnpm run test:consumers`) verifying a real `npm pack` tarball across ESM `import`, CJS `require`, TypeScript `NodeNext` (ESM & CJS), TypeScript `Bundler`, and Worker/browser bundling
+- **Hardened CI & Opt-in Trusted Publishing** — read-only CI permissions across Node 22/24/26 and an opt-in OIDC release workflow with no long-lived `NPM_TOKEN`
 
-## Using This Template
+## Supported Runtimes
 
-1. **Click "Use this template"** button on GitHub or clone this repo
-2. **Find and replace** `typescript-sdk-starter` with your package name
-3. **Update** `package.json`:
-   - Change `name`, `description`, `author`, `repository`, `bugs`, and `homepage`
-   - Update `keywords` to match your SDK's purpose
-4. **Replace** the example code in `src/index.ts` with your SDK implementation
-5. **Update** this README with your SDK's documentation
-6. **Remove** or update the example in `examples/basic.ts`
-7. **Write tests** in `tests/` directory
+| Environment               | Support                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------- |
+| Node.js (consumers)       | `>= 22.0.0` (tested on Node 22, 24, and 26 LTS lines in CI)                                       |
+| Node.js (local build/dev) | `^22.18.0 \|\| ^24.11.0 \|\| >=26.0.0` (required by `tsdown`); `.node-version` pins `22.22.3`     |
+| Package manager           | Pinned via `packageManager` in `package.json` (Corepack / pnpm)                                   |
+| Browsers & Edge / Workers | Any ES2022 environment with standard `fetch`, `Headers`, `Response`, `URL`, and `AbortController` |
+
+## Rename Checklist (Using This Template)
+
+When creating a new SDK from this template, complete these steps:
+
+1. **Create your repository** via GitHub "Use this template" or a fresh clone.
+2. **Update `package.json`**:
+   - Set `name`, `version`, `description`, `author`, `keywords`, `repository`, `bugs`, and `homepage`.
+3. **Update documentation & metadata**:
+   - Replace `SchoonLabs/typescript-sdk-starter` and `typescript-sdk-starter` in `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, and `CHANGELOG.md`.
+   - Update copyright holder/year in `LICENSE` if applicable.
+4. **Replace starter code**:
+   - Replace the example `SDK` client in `src/index.ts`, tests in `tests/index.test.ts`, and offline examples in `examples/`.
+   - Update `scripts/test-consumers.mjs` assertions to exercise your SDK's public exports (package name is read dynamically from `package.json`).
+5. **Configure release workflow (optional)**:
+   - Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for your repository, create the `npm` GitHub Environment, and update `.github/workflows/release.yml`.
+6. **Verify everything from scratch**:
+   ```bash
+   pnpm install --frozen-lockfile
+   pnpm run format:check
+   pnpm run lint
+   pnpm run typecheck
+   pnpm run test:coverage
+   pnpm run build
+   pnpm run test:examples
+   pnpm run test:consumers
+   npm pack --dry-run
+   ```
 
 ## Quick Start
 
 ```bash
-# Install dependencies
-pnpm install
+# Install dependencies (Corepack activates the pinned pnpm version automatically)
+pnpm install --frozen-lockfile
 
-# Run tests
+# Run unit tests
 pnpm test
 
-# Run tests with coverage
+# Run tests with v8 coverage
 pnpm test:coverage
 
-# Build
+# Build ESM, CJS, and type declarations
 pnpm build
 
-# Development mode (watch)
-pnpm dev
+# Run offline examples
+pnpm run test:examples
 
-# Type check
+# Pack a tarball and verify ESM, CJS, TS, and Worker/browser consumers
+pnpm run test:consumers
+
+# Type check, lint, and verify formatting
 pnpm typecheck
-
-# Lint
 pnpm lint
-
-# Format code
-pnpm format
+pnpm run format:check
 ```
 
 ## Installation
 
-Once published, users can install your SDK:
+Once your derived package is published to npm:
 
 ```bash
-# npm
-npm install typescript-sdk-starter
-
 # pnpm
 pnpm add typescript-sdk-starter
 
-# yarn
-yarn add typescript-sdk-starter
+# npm
+npm install typescript-sdk-starter
 ```
 
 ## Usage
 
-### Basic Usage
+### Basic Usage (Offline Fake Transport or Custom `fetch`)
 
 ```typescript
 import { SDK } from 'typescript-sdk-starter';
 
-// Initialize with configuration
 const sdk = new SDK({
   apiKey: 'your-api-key',
-  baseURL: 'https://api.example.com', // optional
+  baseURL: 'https://api.example.com', // optional (defaults to https://api.example.com)
   timeout: 5000, // optional, in milliseconds
+  // fetch: customFetch, // optional: inject a fake or custom transport
 });
 
-// Fetch a user
 const user = await sdk.getUser(1);
-console.log(user);
-
-// List all users
 const users = await sdk.listUsers();
-
-// Create a new user
-const newUser = await sdk.createUser({
+const created = await sdk.createUser({
   name: 'Jane Doe',
   email: 'jane@example.com',
 });
-
-// Update a user
-await sdk.updateUser(1, { name: 'Updated Name' });
-
-// Delete a user
-await sdk.deleteUser(1);
+await sdk.updateUser(created.id, { name: 'Jane Smith' });
+await sdk.deleteUser(created.id);
 ```
 
-### Error Handling
+### Safe Redacted Config and Error Handling
+
+`sdk.getConfig()` always redacts `apiKey` and sensitive headers (`Authorization`, `X-API-Key`, tokens, cookies, etc.). `SDKError` messages also redact configured secrets, `Bearer`/`Basic` tokens, and sensitive query parameters.
 
 ```typescript
 import { SDK, SDKError } from 'typescript-sdk-starter';
 
+const sdk = new SDK({
+  apiKey: 'secret-key',
+  baseURL: 'https://api.example.com',
+});
+
+console.log(sdk.getConfig());
+// { apiKey: '[REDACTED]', baseURL: 'https://api.example.com', timeout: 5000, headers: {}, hasCustomFetch: false }
+
 try {
-  const user = await sdk.getUser(999);
+  await sdk.getUser(999);
 } catch (error) {
   if (error instanceof SDKError) {
-    console.error('SDK Error:', error.code, error.message);
-    if (error.statusCode) {
-      console.error('HTTP Status:', error.statusCode);
-    }
+    console.error(error.toJSON());
   }
 }
 ```
@@ -129,225 +144,90 @@ try {
 
 ```javascript
 // ESM
-import { SDK } from 'typescript-sdk-starter';
+import { SDK, SDKError } from 'typescript-sdk-starter';
 
 // CommonJS
-const { SDK } = require('typescript-sdk-starter');
+const { SDK, SDKError } = require('typescript-sdk-starter');
 ```
 
-### Running Examples
+### Running Offline Examples
+
+Both included examples use an in-memory fake transport (`examples/fake-transport.ts`) and make zero live network requests:
 
 ```bash
-# Basic example
-pnpm tsx examples/basic.ts
+# Run both examples
+pnpm run test:examples
 
-# Advanced example with error handling
-pnpm tsx examples/advanced.ts
+# Or run individually
+pnpm exec tsx examples/basic.ts
+pnpm exec tsx examples/advanced.ts
 ```
 
-## API Documentation
+## API Overview
 
-### `SDK`
+- **`SDK`**: Example API client with `getConfig()`, `getUser(id)`, `listUsers()`, `createUser(user)`, `updateUser(id, user)`, and `deleteUser(id)`.
+- **`SDKError`**: Typed error class with `code: SDKErrorCode`, optional `statusCode`, and safe `toJSON()`.
+- **Exported Types**: `SDKConfig`, `RedactedSDKConfig`, `FetchLike`, `SDKErrorCode`, `APIResponse<T>`, `User`.
 
-Main SDK class for managing API interactions.
+## Project Structure
 
-#### Constructor
-
-```typescript
-new SDK(config: SDKConfig)
-```
-
-**Parameters:**
-- `config.apiKey` (string, required): Your API key for authentication
-- `config.baseURL` (string, optional): Base URL for API requests
-- `config.timeout` (number, optional): Request timeout in milliseconds (default: 5000)
-- `config.headers` (object, optional): Custom headers to include in all requests
-
-#### Methods
-
-##### `getConfig(): SDKConfig`
-
-Returns the current SDK configuration.
-
-##### `getUser(id: number): Promise<User>`
-
-Fetches a user by ID.
-
-##### `listUsers(): Promise<User[]>`
-
-Fetches all users.
-
-##### `createUser(user: Omit<User, 'id'>): Promise<User>`
-
-Creates a new user.
-
-##### `updateUser(id: number, user: Partial<User>): Promise<User>`
-
-Updates an existing user.
-
-##### `deleteUser(id: number): Promise<void>`
-
-Deletes a user by ID.
-
-### `SDKError`
-
-Custom error class for SDK-related errors.
-
-**Properties:**
-- `message` (string): Error message
-- `code` (string): Error code (e.g., 'API_ERROR', 'TIMEOUT', 'NETWORK_ERROR')
-- `statusCode` (number, optional): HTTP status code when applicable
-
-### Types
-
-#### `User`
-
-```typescript
-interface User {
-  id: number;
-  name: string;
-  email: string;
-  username?: string;
-}
-```
-
-#### `APIResponse<T>`
-
-```typescript
-interface APIResponse<T> {
-  data: T;
-  status: number;
-  headers: Record<string, string>;
-}
-```
-
-## Development
-
-### Project Structure
-
-```
+```text
 typescript-sdk-starter/
-├── src/              # Source code
-│   └── index.ts      # Main entry point
-├── tests/            # Test files (mirrors src/ structure)
-│   └── index.test.ts
-├── examples/         # Usage examples
-│   ├── basic.ts      # Simple usage
-│   └── advanced.ts   # Error handling & config
-├── dist/             # Build output (auto-generated)
-└── coverage/         # Coverage reports (auto-generated)
+├── .github/workflows/
+│   ├── ci.yml                # Multi-Node verification CI (read-only permissions)
+│   └── release.yml           # Opt-in npm Trusted Publishing workflow (OIDC)
+├── src/
+│   └── index.ts              # Public SDK entry point
+├── tests/
+│   └── index.test.ts         # Offline unit tests
+├── examples/
+│   ├── fake-transport.ts     # In-memory offline fetch transport
+│   ├── basic.ts              # Basic offline usage example
+│   └── advanced.ts           # Redacted config, CRUD, and error handling example
+├── scripts/
+│   └── test-consumers.mjs    # Clean-room tarball consumer verification
+├── dist/                     # Generated ESM, CJS, .d.ts, and .d.cts output
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── tsdown.config.ts
+├── tsconfig.json
+├── eslint.config.js
+└── vitest.config.ts
 ```
 
-### Scripts
+## Scripts
 
-- `pnpm build` - Build for production (CJS + ESM + type definitions)
-- `pnpm dev` - Build in watch mode
-- `pnpm test` - Run tests once
-- `pnpm test:watch` - Run tests in watch mode
-- `pnpm test:coverage` - Run tests with coverage report
-- `pnpm typecheck` - Check TypeScript types
-- `pnpm lint` - Lint code
-- `pnpm lint:fix` - Fix lint issues automatically
-- `pnpm format` - Format code with Prettier
-- `pnpm clean` - Remove build output
+- `pnpm build` — Build ESM (`dist/index.js`), CJS (`dist/index.cjs`), and per-format declarations (`dist/index.d.ts`, `dist/index.d.cts`) and verify outputs
+- `pnpm dev` — Rebuild on change with `tsdown --watch`
+- `pnpm test` — Run unit tests once
+- `pnpm test:watch` — Run unit tests in watch mode
+- `pnpm test:coverage` — Run unit tests with v8 coverage report
+- `pnpm run test:examples` — Execute offline examples via `tsx`
+- `pnpm run test:consumers` — Pack a tarball and test it in a clean temporary consumer outside the repo
+- `pnpm typecheck` — Run `tsc --noEmit` across `src/`, `tests/`, and `examples/`
+- `pnpm lint` / `pnpm lint:fix` — Run ESLint
+- `pnpm format` / `pnpm run format:check` — Format or check formatting with Prettier
+- `pnpm clean` — Remove `dist/`
 
-### Adding Dependencies
+## Publishing Derived Packages
 
-```bash
-# Runtime dependencies
-pnpm add package-name
+This template is **not** auto-published. For packages derived from this template, prefer [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) via GitHub Actions OIDC (see `.github/workflows/release.yml`) instead of long-lived `NPM_TOKEN` secrets.
 
-# Development dependencies
-pnpm add -D package-name
-```
+Before publishing a derived package:
 
-## Publishing Your SDK
+1. Run the full verification sequence and inspect `npm pack --dry-run`.
+2. Update `package.json` version and `CHANGELOG.md`.
+3. Configure Trusted Publishing on npmjs.com for your repository, `release.yml`, and `npm` environment, then dispatch the `Release` workflow.
 
-1. **Update version** in `package.json` (follow [semver](https://semver.org/))
-2. **Build and test**:
-   ```bash
-   pnpm clean
-   pnpm build
-   pnpm test
-   pnpm typecheck
-   pnpm lint
-   ```
-3. **Publish to npm**:
-   ```bash
-   npm publish
-   ```
+## Security
 
-> **Note:** The `prepublishOnly` script automatically runs the build before publishing.
-
-### Publishing Checklist
-
-- [ ] All tests passing
-- [ ] Types are correct (`pnpm typecheck`)
-- [ ] Code is linted and formatted
-- [ ] Version bumped appropriately
-- [ ] CHANGELOG updated (if you're maintaining one)
-- [ ] README documentation is up to date
-- [ ] Examples work with the new version
-
-## Configuration Files
-
-- `.prettierrc.json` - Prettier formatting rules
-- `tsconfig.json` - TypeScript compiler options
-- `tsup.config.ts` - Build configuration
-- `vitest.config.ts` - Test configuration
-- `eslint.config.js` - Linting rules
-- `.npmignore` - Files to exclude from npm package
-
-## Troubleshooting
-
-### Build Issues
-
-**Problem:** Build fails with module errors
-
-```bash
-# Clear cache and rebuild
-rm -rf dist node_modules
-pnpm install
-pnpm build
-```
-
-**Problem:** Types not being generated
-
-- Check `tsconfig.json` has `"declaration": true`
-- Check `tsup.config.ts` has `dts: true`
-
-### Test Issues
-
-**Problem:** Tests fail to import modules
-
-- Ensure Vitest configuration matches your TypeScript setup
-- Check that test files have `.test.ts` extension
-
-### Import Issues for Consumers
-
-**Problem:** "Cannot find module" errors
-
-- Verify `exports` field in `package.json` is correct
-- Ensure both `dist/index.js` (ESM) and `dist/index.cjs` exist after build
-- Check that `types` field points to correct `.d.ts` file
-
-## Requirements
-
-- Node.js >= 20.0.0
-- pnpm >= 9.0.0
-
-## License
-
-MIT © [Dan Schoonmaker](mailto:dan@schoonlabs.com)
-
----
+See [SECURITY.md](SECURITY.md) for vulnerability reporting instructions.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and guidelines.
 
-## Related
+## License
 
-- [tsup](https://github.com/egoist/tsup) - Bundle TypeScript libraries
-- [Vitest](https://vitest.dev/) - Fast unit testing
-- [TypeScript](https://www.typescriptlang.org/) - Typed JavaScript
+MIT © [SchoonLabs](https://github.com/SchoonLabs)
