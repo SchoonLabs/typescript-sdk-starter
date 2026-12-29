@@ -6,7 +6,7 @@ import eslintConfigPrettier from 'eslint-config-prettier';
 
 export default [
   {
-    ignores: ['dist/**', 'examples/**', 'node_modules/**', 'coverage/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**'],
   },
   eslint.configs.recommended,
   {
@@ -22,35 +22,29 @@ export default [
         console: 'readonly',
         process: 'readonly',
         Buffer: 'readonly',
-        __dirname: 'readonly',
-        __filename: 'readonly',
-        global: 'readonly',
-        module: 'readonly',
-        require: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',
-        // Browser/Web APIs
+        // Browser / Edge / Worker Web APIs
+        URL: 'readonly',
         fetch: 'readonly',
         Headers: 'readonly',
         Request: 'readonly',
         Response: 'readonly',
         AbortController: 'readonly',
         AbortSignal: 'readonly',
-        // TypeScript types
-        RequestInit: 'readonly',
       },
     },
     plugins: {
       '@typescript-eslint': tseslint,
-      prettier: prettier,
+      prettier,
     },
     rules: {
       ...tseslint.configs.recommended.rules,
       ...eslintConfigPrettier.rules,
       'prettier/prettier': 'error',
-      'no-undef': 'off', // TypeScript handles this better
+      'no-undef': 'off', // TypeScript handles global and type checking
     },
   },
 ];

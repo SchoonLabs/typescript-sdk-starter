@@ -1,57 +1,53 @@
-import { SDK, SDKError } from '../src';
+import { SDK, SDKError } from '../src/index.js';
+import { createFakeTransport } from './fake-transport.js';
 
 /**
- * Advanced SDK usage example showing configuration options and error handling
+ * Advanced offline SDK usage example showing redacted config, CRUD operations,
+ * and structured error handling.
  *
- * Run with: pnpm tsx examples/advanced.ts
+ * Run with: pnpm exec tsx examples/advanced.ts
  */
+async function main(): Promise<void> {
+  console.log('Advanced SDK Example (offline)\n');
 
-async function main() {
-  console.log('🚀 Advanced SDK Example\n');
-
-  // Initialize SDK with custom configuration
   const sdk = new SDK({
-    apiKey: 'demo-api-key',
-    baseURL: 'https://jsonplaceholder.typicode.com',
-    timeout: 10000, // 10 second timeout
+    apiKey: 'example-secret-key-do-not-log',
+    baseURL: 'https://api.example.com',
+    timeout: 10000,
     headers: {
-      'X-Custom-Header': 'custom-value',
+      'X-Client-Name': 'sdk-example',
+      'X-API-Key': 'secondary-secret-value',
     },
+    fetch: createFakeTransport(),
   });
 
-  // Display current configuration
-  console.log('Configuration:');
+  // Display redacted configuration (secrets are never exposed)
+  console.log('Redacted configuration:');
   const config = sdk.getConfig();
+  console.log('- API key:', config.apiKey);
   console.log('- Base URL:', config.baseURL);
   console.log('- Timeout:', config.timeout, 'ms');
   console.log('- Custom headers:', config.headers);
+  console.log('- Custom transport:', config.hasCustomFetch);
   console.log();
 
-  // Example 1: Successful operation
+  // Example 1: Fetch a user
   console.log('Example 1: Fetching a user...');
-  try {
-    const user = await sdk.getUser(1);
-    console.log('✓ Success:', user);
-  } catch (error) {
-    handleError(error);
-  }
+  const user = await sdk.getUser(1);
+  console.log('Success:', user);
   console.log();
 
   // Example 2: Update user
   console.log('Example 2: Updating a user...');
-  try {
-    const updatedUser = await sdk.updateUser(1, {
-      name: 'John Smith',
-      email: 'john.smith@example.com',
-    });
-    console.log('✓ User updated:', updatedUser);
-  } catch (error) {
-    handleError(error);
-  }
+  const updatedUser = await sdk.updateUser(1, {
+    name: 'Ada Byron',
+    email: 'ada.byron@example.com',
+  });
+  console.log('User updated:', updatedUser);
   console.log();
 
-  // Example 3: Handling errors gracefully
-  console.log('Example 3: Error handling (invalid user ID)...');
+  // Example 3: Graceful 404 error handling
+  console.log('Example 3: Error handling (missing user ID)...');
   try {
     await sdk.getUser(99999);
   } catch (error) {
@@ -59,45 +55,40 @@ async function main() {
   }
   console.log();
 
-  // Example 4: Delete operation
+  // Example 4: Delete operation (204 No Content)
   console.log('Example 4: Deleting a user...');
-  try {
-    await sdk.deleteUser(1);
-    console.log('✓ User deleted successfully');
-  } catch (error) {
-    handleError(error);
+  await sdk.deleteUser(2);
+  console.log('User deleted successfully');
+  console.log();
+
+  // Example 5: Parallel batch reads
+  console.log('Example 5: Parallel batch operations...');
+  const remainingUsers = await Promise.all([1, 3].map((id) => sdk.getUser(id)));
+  console.log(`Fetched ${remainingUsers.length} users in parallel:`);
+  for (const entry of remainingUsers) {
+    console.log(`  - ${entry.name} (${entry.email})`);
   }
   console.log();
 
-  // Example 5: Batch operations
-  console.log('Example 5: Batch operations...');
-  try {
-    const userPromises = [1, 2, 3].map((id) => sdk.getUser(id));
-    const users = await Promise.all(userPromises);
-    console.log(`✓ Fetched ${users.length} users in parallel`);
-    users.forEach((user) => console.log(`  - ${user.name} (${user.email})`));
-  } catch (error) {
-    handleError(error);
-  }
-  console.log();
-
-  console.log('✅ Advanced examples completed!');
+  console.log('Advanced examples completed offline.');
 }
 
-/**
- * Centralized error handler demonstrating best practices
- */
 function handleError(error: unknown): void {
   if (error instanceof SDKError) {
-    console.error(`❌ SDK Error [${error.code}]:`, error.message);
-    if (error.statusCode) {
-      console.error(`   HTTP Status: ${error.statusCode}`);
+    console.log(`Handled SDKError [${error.code}]: ${error.message}`);
+    if (error.statusCode !== undefined) {
+      console.log(`  HTTP Status: ${error.statusCode}`);
     }
   } else if (error instanceof Error) {
-    console.error('❌ Unexpected error:', error.message);
+    console.error('Unexpected error:', error.message);
+    process.exitCode = 1;
   } else {
-    console.error('❌ Unknown error:', error);
+    console.error('Unknown error:', error);
+    process.exitCode = 1;
   }
 }
 
-main();
+main().catch((error: unknown) => {
+  console.error('Example failed:', error);
+  process.exit(1);
+});
