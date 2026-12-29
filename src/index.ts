@@ -129,21 +129,24 @@ function isSensitiveHeader(name: string): boolean {
     SENSITIVE_HEADER_NAMES.has(normalized) ||
     normalized.includes('token') ||
     normalized.includes('secret') ||
+    normalized.includes('apikey') ||
     normalized.includes('api-key') ||
+    normalized.includes('api_key') ||
     normalized.includes('password')
   );
 }
 
 function redactText(text: string, secrets: readonly string[]): string {
   let sanitized = text;
+  const orderedSecrets = [...secrets]
+    .filter((secret) => secret.length > 0)
+    .sort((a, b) => b.length - a.length);
 
-  for (const secret of secrets) {
-    if (secret.length > 0) {
-      sanitized = sanitized.replace(
-        new RegExp(escapeRegExp(secret), 'g'),
-        REDACTED_VALUE
-      );
-    }
+  for (const secret of orderedSecrets) {
+    sanitized = sanitized.replace(
+      new RegExp(escapeRegExp(secret), 'g'),
+      REDACTED_VALUE
+    );
   }
 
   sanitized = sanitized.replace(
@@ -151,7 +154,7 @@ function redactText(text: string, secrets: readonly string[]): string {
     `$1 ${REDACTED_VALUE}`
   );
   sanitized = sanitized.replace(
-    /(^|[?&\s])((?:api[_-]?key|token|access_token|secret|key)=)[^&\s,;]+/gi,
+    /(^|[?&\s])((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|token|secret|password|key)=)[^&\s,;]+/gi,
     `$1$2${REDACTED_VALUE}`
   );
 
@@ -174,6 +177,20 @@ function normalizeBaseURL(baseURL: string): string {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new SDKError(
       'Base URL must use http or https protocol',
+      'INVALID_CONFIG'
+    );
+  }
+
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new SDKError(
+      'Base URL must not include embedded credentials',
+      'INVALID_CONFIG'
+    );
+  }
+
+  if (parsed.search !== '' || parsed.hash !== '') {
+    throw new SDKError(
+      'Base URL must not include query parameters or hash fragments',
       'INVALID_CONFIG'
     );
   }
@@ -251,25 +268,6 @@ export class SDK {
       : `/${endpoint}`;
     const url = `${this.baseURL}${normalizedEndpoint}`;
 
-    const controller = new AbortController();
-    let timedOut = false;
-
-    const onExternalAbort = (): void => {
-      controller.abort();
-    };
-
-    if (options.signal) {
-      if (options.signal.aborted) {
-        throw new SDKError('Request was aborted', 'ABORTED');
-      }
-      options.signal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, this.timeout);
-
     const requestHeaders = new Headers({
       'Content-Type': 'application/json',
       Authorization: `Bearer ${this.apiKey}`,
@@ -286,7 +284,32 @@ export class SDK {
       });
     }
 
+    if (options.signal?.aborted) {
+      throw new SDKError('Request was aborted', 'ABORTED');
+    }
+
+    const controller = new AbortController();
+    let timedOut = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let abortListenerAttached = false;
+
+    const onExternalAbort = (): void => {
+      controller.abort();
+    };
+
     try {
+      if (options.signal) {
+        options.signal.addEventListener('abort', onExternalAbort, {
+          once: true,
+        });
+        abortListenerAttached = true;
+      }
+
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, this.timeout);
+
       const response = await fetchImpl(url, {
         ...options,
         headers: requestHeaders,
@@ -355,8 +378,10 @@ export class SDK {
 
       throw new SDKError('Unknown error occurred', 'UNKNOWN_ERROR');
     } finally {
-      clearTimeout(timeoutId);
-      if (options.signal) {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+      if (abortListenerAttached && options.signal) {
         options.signal.removeEventListener('abort', onExternalAbort);
       }
     }

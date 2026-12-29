@@ -29,18 +29,36 @@ describe('SDK', () => {
   });
 
   describe('configuration and redaction', () => {
-    it('redacts apiKey and sensitive headers in getConfig()', () => {
-      const config = sdk.getConfig();
+    it('redacts apiKey and sensitive header variants in getConfig()', () => {
+      const variantSdk = new SDK({
+        apiKey: 'super-secret-api-key',
+        baseURL: 'https://api.example.com/',
+        timeout: 5000,
+        headers: {
+          'X-Client': 'unit-test',
+          'X-API-Key': 'secondary-secret',
+          'X-ApiKey': 'compact-secret',
+          'X-Api_Key': 'underscore-secret',
+        },
+        fetch: mockFetch,
+      });
+
+      const config = variantSdk.getConfig();
       expect(config.apiKey).toBe('[REDACTED]');
       expect(config.baseURL).toBe('https://api.example.com');
       expect(config.timeout).toBe(5000);
       expect(config.headers).toEqual({
         'X-Client': 'unit-test',
         'X-API-Key': '[REDACTED]',
+        'X-ApiKey': '[REDACTED]',
+        'X-Api_Key': '[REDACTED]',
       });
       expect(config.hasCustomFetch).toBe(true);
-      expect(JSON.stringify(config)).not.toContain('super-secret-api-key');
-      expect(JSON.stringify(config)).not.toContain('secondary-secret');
+      const serialized = JSON.stringify(config);
+      expect(serialized).not.toContain('super-secret-api-key');
+      expect(serialized).not.toContain('secondary-secret');
+      expect(serialized).not.toContain('compact-secret');
+      expect(serialized).not.toContain('underscore-secret');
     });
 
     it('uses safe RFC 2606 example defaults when optional fields are omitted', () => {
@@ -65,6 +83,31 @@ describe('SDK', () => {
       expect(() => new SDK({ apiKey: 'k', timeout: Number.NaN })).toThrow(
         SDKError
       );
+    });
+
+    it('rejects baseURL containing userinfo, query parameters, or hash fragments without leaking raw values', () => {
+      const invalidURLs = [
+        'https://alice:topsecret@api.example.com',
+        'https://alice@api.example.com',
+        'https://api.example.com?api_key=leakedquery',
+        'https://api.example.com#token=leakedhash',
+      ];
+
+      for (const badURL of invalidURLs) {
+        let caught: unknown;
+        try {
+          new SDK({ apiKey: 'key', baseURL: badURL });
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(SDKError);
+        const sdkError = caught as SDKError;
+        expect(sdkError.code).toBe('INVALID_CONFIG');
+        expect(sdkError.message).not.toContain('alice');
+        expect(sdkError.message).not.toContain('topsecret');
+        expect(sdkError.message).not.toContain('leakedquery');
+        expect(sdkError.message).not.toContain('leakedhash');
+      }
     });
   });
 
@@ -180,6 +223,75 @@ describe('SDK', () => {
         expect(sdkError.message).toContain('api_key=[REDACTED]');
         return true;
       });
+    });
+
+    it('redacts longer overlapping secrets before shorter substring secrets', async () => {
+      const overlapFetch = vi
+        .fn<FetchLike>()
+        .mockRejectedValueOnce(
+          new Error(
+            'Upstream rejected token-prefix-long-secret and token-prefix'
+          )
+        );
+      const overlapSdk = new SDK({
+        apiKey: 'token-prefix',
+        headers: {
+          'X-ApiKey': 'token-prefix-long-secret',
+        },
+        fetch: overlapFetch,
+      });
+
+      await expect(overlapSdk.getUser(1)).rejects.toSatisfy(
+        (error: unknown) => {
+          expect(error).toBeInstanceOf(SDKError);
+          const sdkError = error as SDKError;
+          expect(sdkError.message).not.toContain('long-secret');
+          expect(sdkError.message).not.toContain('token-prefix');
+          expect(sdkError.message).toBe(
+            'Upstream rejected [REDACTED] and [REDACTED]'
+          );
+          return true;
+        }
+      );
+    });
+
+    it('redacts extended sensitive query params in error messages', async () => {
+      mockFetch.mockRejectedValueOnce(
+        new Error(
+          'Failed https://api.example.com/auth?refresh_token=ref1&id_token=id2&auth_token=auth3&client_secret=cs4&access-token=at5&password=pw6'
+        )
+      );
+
+      await expect(sdk.getUser(1)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(SDKError);
+        const sdkError = error as SDKError;
+        for (const leaked of ['ref1', 'id2', 'auth3', 'cs4', 'at5', 'pw6']) {
+          expect(sdkError.message).not.toContain(leaked);
+        }
+        expect(sdkError.message).toContain('refresh_token=[REDACTED]');
+        expect(sdkError.message).toContain('id_token=[REDACTED]');
+        expect(sdkError.message).toContain('auth_token=[REDACTED]');
+        expect(sdkError.message).toContain('client_secret=[REDACTED]');
+        expect(sdkError.message).toContain('access-token=[REDACTED]');
+        expect(sdkError.message).toContain('password=[REDACTED]');
+        return true;
+      });
+    });
+
+    it('does not leak timeout timers if header construction throws synchronously', async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      try {
+        const badHeaderSdk = new SDK({
+          apiKey: 'secret',
+          headers: { 'Invalid Header Name': 'value' },
+          fetch: mockFetch,
+        });
+
+        await expect(badHeaderSdk.getUser(1)).rejects.toThrow();
+        expect(setTimeoutSpy).not.toHaveBeenCalled();
+      } finally {
+        setTimeoutSpy.mockRestore();
+      }
     });
 
     it('throws INVALID_RESPONSE when JSON parsing fails', async () => {

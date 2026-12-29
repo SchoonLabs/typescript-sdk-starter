@@ -86,7 +86,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -96,4 +95,12 @@ jobs:
         run: pnpm run build
 
       - name: Publish with OIDC provenance
-        run: npm publish --provenance --access public --tag "${{ inputs.dist_tag }}"
+        shell: bash
+        env:
+          DIST_TAG: ${{ inputs.dist_tag }}
+        run: |
+          if [[ ! "$DIST_TAG" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            echo "Invalid dist_tag: must match ^[a-zA-Z0-9._-]+$" >&2
+            exit 1
+          fi
+          npm publish --provenance --access public --tag "$DIST_TAG"
