@@ -24,12 +24,12 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/schoonlabs/typescript-sdk-starter.git"
+    "url": "git+https://github.com/SchoonLabs/typescript-sdk-starter.git"
   },
   "bugs": {
-    "url": "https://github.com/schoonlabs/typescript-sdk-starter/issues"
+    "url": "https://github.com/SchoonLabs/typescript-sdk-starter/issues"
   },
-  "homepage": "https://github.com/schoonlabs/typescript-sdk-starter#readme",
+  "homepage": "https://github.com/SchoonLabs/typescript-sdk-starter#readme",
   "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=22.0.0",

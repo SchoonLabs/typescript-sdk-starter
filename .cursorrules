@@ -1,36 +1,36 @@
 <PROJECT_OVERVIEW>
-This is a modern TypeScript SDK package. It includes essential configurations and scripts for building, testing, and maintaining the codebase. The project uses tsup for bundling, Vitest for testing, and supports both ESM and CommonJS module systems.
+This is a modern, runtime-portable TypeScript SDK starter template. It uses tsdown (Rolldown) for dual ESM/CommonJS bundling with matching per-format type declarations, Vitest with v8 coverage for offline testing, and a clean-room consumer tarball verification script.
 </PROJECT_OVERVIEW>
 
 <CODE_STYLE>
-- Follow TypeScript's strict typing guidelines to ensure type safety.
-- Use ESLint with the TypeScript ESLint plugin to maintain code quality and consistency.
-- Adhere to Prettier formatting rules for consistent code style across the project.
-- Write clear and descriptive comments for complex logic and public APIs.
-- Export all public types and document them with JSDoc comments.
-- Keep the SDK interface simple and intuitive for end users.
+- Follow strict TypeScript rules (`strict`, `noUncheckedIndexedAccess`, `isolatedModules`, `verbatimModuleSyntax`).
+- Use ESLint and Prettier consistently across `src/`, `tests/`, `examples/`, and `scripts/`.
+- Export all public types explicitly and document public APIs with JSDoc comments.
+- Keep the core library portable across Node.js >=22, browsers, and edge/Worker runtimes with zero Node.js polyfills.
+- Redact secrets in configuration snapshots and error messages.
 </CODE_STYLE>
 
 <PROJECT_STRUCTURE>
-- /src: Contains the core SDK implementation.
-- /tests: Houses test files that mirror the src directory structure. Create tests for all public APIs.
-- /examples: Contains example usage of the SDK. Update examples when adding new features.
-- /dist: Build output directory (auto-generated, not committed).
+- /src: Core SDK implementation (runtime-portable, zero Node-only imports).
+- /tests: Offline unit tests mirroring `src/`.
+- /examples: Offline runnable examples using a fake transport.
+- /scripts: Verification scripts (including clean-room tarball consumer tests).
+- /dist: Generated build output (not committed).
 </PROJECT_STRUCTURE>
 
 <DEVELOPMENT_GUIDELINES>
-- Always write tests for new functionality in the /tests directory.
-- Add example usage in the /examples directory for new features.
-- Use semantic versioning for releases.
-- Keep dependencies minimal to reduce bundle size.
-- Ensure both ESM and CommonJS builds work correctly.
-- Run the full test suite before committing changes.
+- Keep all tests and examples 100% offline.
+- Never hardcode or transmit live credentials to public endpoints.
+- Keep runtime dependencies minimal (zero by default).
+- Verify ESM, CJS, TypeScript NodeNext/Bundler, and Worker/browser consumers via `pnpm run test:consumers`.
+- Run `pnpm run format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test:coverage`, `pnpm build`, `pnpm run test:examples`, and `pnpm run test:consumers` before committing.
 </DEVELOPMENT_GUIDELINES>
 
 <AVAILABLE_PACKAGES>
-- @types/node: Provides TypeScript definitions for Node.js, allowing for type checking and IntelliSense when working with Node.js APIs.
-- typescript: The TypeScript language itself, enabling static typing and modern JavaScript features.
-- vitest: A testing framework that allows for fast and efficient unit testing of TypeScript code, providing a simple API for writing tests.
-- tsup: Zero-config bundler for TypeScript libraries, handling both ESM and CommonJS output.
-- eslint & prettier: Code quality and formatting tools configured for TypeScript.
+- tsdown: Fast Rolldown-based bundler for dual ESM + CJS output and per-format `.d.ts`/`.d.cts` declarations.
+- vitest & @vitest/coverage-v8: Fast offline test runner with v8 coverage.
+- tsx: TypeScript execution for runnable offline examples.
+- typescript: Static type checking with strict settings.
+- eslint & prettier: Code quality and formatting across the repository.
+- esbuild: Used by `scripts/test-consumers.mjs` to verify Worker/browser bundling with zero Node polyfills.
 </AVAILABLE_PACKAGES>

@@ -1,0 +1,99 @@
+# Opt-in npm Trusted Publishing workflow (disabled by default for the starter template).
+#
+# Never publishes automatically on PRs or pushes, and never uses long-lived NPM_TOKEN secrets.
+# When you create a package from this template:
+#   1. Complete the Rename Checklist in README.md and publish/configure the package on npmjs.com.
+#   2. Configure this repository + workflow filename (`release.yml`) + environment (`npm`)
+#      under Trusted Publishers on npmjs.com (https://docs.npmjs.com/trusted-publishers/).
+#   3. Create a protected `npm` environment in GitHub repository settings.
+#   4. Update or remove the `github.repository != 'SchoonLabs/typescript-sdk-starter'` guard below
+#      if desired, then trigger this workflow manually via Actions -> Release.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_publish:
+        description: 'Type "publish" to publish the current commit to npm via Trusted Publishing'
+        required: true
+        default: ''
+      dist_tag:
+        description: 'npm dist-tag (e.g. latest or next)'
+        required: true
+        default: 'latest'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify release candidate
+    if: >-
+      github.repository != 'SchoonLabs/typescript-sdk-starter' &&
+      inputs.confirm_publish == 'publish'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run full verification suite
+        run: |
+          pnpm run format:check
+          pnpm run lint
+          pnpm run typecheck
+          pnpm run test:coverage
+          pnpm run build
+          pnpm run test:examples
+          pnpm run test:consumers
+          npm pack --dry-run
+
+  publish:
+    name: Publish to npm (OIDC Trusted Publishing)
+    needs: verify
+    if: >-
+      github.repository != 'SchoonLabs/typescript-sdk-starter' &&
+      inputs.confirm_publish == 'publish'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build package
+        run: pnpm run build
+
+      - name: Publish with OIDC provenance
+        run: npm publish --provenance --access public --tag "${{ inputs.dist_tag }}"
