@@ -250,6 +250,16 @@ export class SDK {
     for (const [key, value] of Object.entries(this.headers)) {
       if (isSensitiveHeader(key)) {
         addSecret(value);
+        const normalizedKey = key.trim().toLowerCase();
+        if (
+          normalizedKey === 'authorization' ||
+          normalizedKey === 'proxy-authorization'
+        ) {
+          const bearerMatch = /^Bearer\s+(.+)$/i.exec(value.trim());
+          if (bearerMatch?.[1]) {
+            addSecret(bearerMatch[1]);
+          }
+        }
       }
     }
     return Array.from(secrets);
@@ -364,7 +374,12 @@ export class SDK {
       try {
         data = (await response.json()) as T;
       } catch (parseError) {
-        if (parseError instanceof SyntaxError) {
+        if (
+          parseError instanceof SyntaxError ||
+          (typeof parseError === 'object' &&
+            parseError !== null &&
+            (parseError as { name?: unknown }).name === 'SyntaxError')
+        ) {
           throw new SDKError(
             'Failed to parse JSON response',
             'INVALID_RESPONSE',

@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SDK, SDKError, type FetchLike, type User } from '../src/index.js';
 import { createFakeTransport } from '../examples/fake-transport.js';
@@ -108,6 +109,40 @@ describe('SDK', () => {
         const sdkError = error as SDKError;
         expect(sdkError.message).toBe('Rejected credential [REDACTED]');
         expect(sdkError.message).not.toContain('trimmed-secret');
+        return true;
+      });
+    });
+
+    it('redacts the bare credential token from Bearer Authorization headers in getConfig() and transport errors', async () => {
+      const bearerFetch = vi
+        .fn<FetchLike>()
+        .mockRejectedValueOnce(
+          new Error('Upstream rejected credential custom-bearer-jwt-42')
+        );
+      const bearerSdk = new SDK({
+        apiKey: 'primary-api-key',
+        baseURL: 'https://api.example.com/v1/custom-bearer-jwt-42',
+        headers: {
+          Authorization: 'Bearer custom-bearer-jwt-42',
+          'X-Trace': 'token=custom-bearer-jwt-42 and custom-bearer-jwt-42',
+        },
+        fetch: bearerFetch,
+      });
+
+      const config = bearerSdk.getConfig();
+      expect(config.headers['Authorization']).toBe('[REDACTED]');
+      expect(config.baseURL).toBe('https://api.example.com/v1/[REDACTED]');
+      expect(config.headers['X-Trace']).toBe('token=[REDACTED] and [REDACTED]');
+      expect(JSON.stringify(config)).not.toContain('custom-bearer-jwt-42');
+
+      await expect(bearerSdk.getUser(1)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(SDKError);
+        const sdkError = error as SDKError;
+        expect(sdkError.code).toBe('NETWORK_ERROR');
+        expect(sdkError.message).toBe(
+          'Upstream rejected credential [REDACTED]'
+        );
+        expect(sdkError.message).not.toContain('custom-bearer-jwt-42');
         return true;
       });
     });
@@ -388,10 +423,30 @@ describe('SDK', () => {
       });
     });
 
-    it('throws INVALID_RESPONSE when JSON parsing fails', async () => {
+    it('throws INVALID_RESPONSE when JSON parsing fails (including cross-realm SyntaxError)', async () => {
       mockFetch.mockResolvedValueOnce(
         new Response('not-json', { status: 200, statusText: 'OK' })
       );
+
+      await expect(sdk.getUser(1)).rejects.toMatchObject({
+        code: 'INVALID_RESPONSE',
+        statusCode: 200,
+      });
+
+      const crossRealmSyntaxError = vm.runInNewContext(
+        'new SyntaxError("Unexpected token")'
+      ) as unknown;
+      expect(crossRealmSyntaxError instanceof SyntaxError).toBe(false);
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => {
+          throw crossRealmSyntaxError;
+        },
+      } as unknown as Response);
 
       await expect(sdk.getUser(1)).rejects.toMatchObject({
         code: 'INVALID_RESPONSE',
@@ -512,7 +567,7 @@ describe('SDK', () => {
       });
     });
 
-    it('does not allow an extra id field on createUser to overwrite a seeded user', async () => {
+    it('assigns a new id on createUser even when the payload includes an id property', async () => {
       const offlineSdk = new SDK({
         apiKey: 'offline-key',
         fetch: createFakeTransport(),
