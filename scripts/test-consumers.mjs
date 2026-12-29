@@ -1,28 +1,74 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import * as esbuild from 'esbuild';
 
+const require = createRequire(import.meta.url);
 const repoRoot = process.cwd();
 const pkgPath = path.join(repoRoot, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const pkgName = pkg.name;
-const tscBin = path.join(
-  repoRoot,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'tsc.cmd' : 'tsc'
-);
+const tscEntry = require.resolve('typescript/bin/tsc');
 
-function run(command, args, cwd) {
+function resolveNpmCliPath() {
+  const execDir = path.dirname(process.execPath);
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          path.join(execDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+          path.resolve(
+            execDir,
+            '..',
+            'lib',
+            'node_modules',
+            'npm',
+            'bin',
+            'npm-cli.js'
+          ),
+        ]
+      : [
+          path.resolve(
+            execDir,
+            '..',
+            'lib',
+            'node_modules',
+            'npm',
+            'bin',
+            'npm-cli.js'
+          ),
+          path.join(execDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+        ];
+
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
+const npmCliPath = resolveNpmCliPath();
+
+function run(command, args, cwd, options = {}) {
   return execFileSync(command, args, {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
   });
+}
+
+function runNpm(args, cwd) {
+  if (npmCliPath) {
+    return run(process.execPath, [npmCliPath, ...args], cwd);
+  }
+  if (process.platform === 'win32') {
+    return run('npm.cmd', args, cwd, { shell: true });
+  }
+  return run('npm', args, cwd);
+}
+
+function runTsc(args, cwd) {
+  return run(process.execPath, [tscEntry, ...args], cwd);
 }
 
 function assertDistExists() {
@@ -152,8 +198,7 @@ async function main() {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-consumer-test-'));
   try {
     // 1. Pack the real tarball
-    const packOutput = run(
-      'npm',
+    const packOutput = runNpm(
       ['pack', '--pack-destination', tempRoot, '--json'],
       repoRoot
     );
@@ -207,8 +252,7 @@ async function main() {
       )
     );
 
-    run(
-      'npm',
+    runNpm(
       ['install', '--no-audit', '--no-fund', '--ignore-scripts', tarballPath],
       consumerDir
     );
@@ -331,11 +375,7 @@ void responseCheck;
       })
     );
     fs.writeFileSync(path.join(nodeNextEsmDir, 'index.ts'), tsCheckSource);
-    run(
-      tscBin,
-      ['-p', path.join(nodeNextEsmDir, 'tsconfig.json')],
-      consumerDir
-    );
+    runTsc(['-p', path.join(nodeNextEsmDir, 'tsconfig.json')], consumerDir);
     console.log('✓ TypeScript NodeNext (ESM) consumer check passed');
 
     // 7. Verify TypeScript NodeNext (CJS consumer)
@@ -363,11 +403,7 @@ void responseCheck;
       })
     );
     fs.writeFileSync(path.join(nodeNextCjsDir, 'index.ts'), tsCheckSource);
-    run(
-      tscBin,
-      ['-p', path.join(nodeNextCjsDir, 'tsconfig.json')],
-      consumerDir
-    );
+    runTsc(['-p', path.join(nodeNextCjsDir, 'tsconfig.json')], consumerDir);
     console.log('✓ TypeScript NodeNext (CJS) consumer check passed');
 
     // 8. Verify TypeScript Bundler resolution
@@ -391,7 +427,7 @@ void responseCheck;
       })
     );
     fs.writeFileSync(path.join(bundlerDir, 'index.ts'), tsCheckSource);
-    run(tscBin, ['-p', path.join(bundlerDir, 'tsconfig.json')], consumerDir);
+    runTsc(['-p', path.join(bundlerDir, 'tsconfig.json')], consumerDir);
     console.log('✓ TypeScript Bundler consumer check passed');
 
     // 9. Verify Worker/browser bundling + Web-API-only execution

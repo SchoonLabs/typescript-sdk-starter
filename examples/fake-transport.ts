@@ -64,7 +64,7 @@ export function createFakeTransport(
           User,
           'id'
         >;
-        const created: User = { id: nextId++, ...payload };
+        const created: User = { ...payload, id: nextId++ };
         users.set(created.id, created);
         return jsonResponse(created, 201, 'Created');
       }

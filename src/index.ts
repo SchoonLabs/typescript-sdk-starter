@@ -235,13 +235,24 @@ export class SDK {
   }
 
   private getSecretsForRedaction(): string[] {
-    const secrets = [this.apiKey];
+    const secrets = new Set<string>();
+    const addSecret = (raw: string): void => {
+      if (raw.length > 0) {
+        secrets.add(raw);
+      }
+      const normalized = raw.trim();
+      if (normalized.length > 0) {
+        secrets.add(normalized);
+      }
+    };
+
+    addSecret(this.apiKey);
     for (const [key, value] of Object.entries(this.headers)) {
-      if (isSensitiveHeader(key) && value.trim().length > 0) {
-        secrets.push(value);
+      if (isSensitiveHeader(key)) {
+        addSecret(value);
       }
     }
-    return secrets;
+    return Array.from(secrets);
   }
 
   private redact(text: string): string {
@@ -268,20 +279,28 @@ export class SDK {
       : `/${endpoint}`;
     const url = `${this.baseURL}${normalizedEndpoint}`;
 
-    const requestHeaders = new Headers({
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${this.apiKey}`,
-    });
-
-    for (const [key, value] of Object.entries(this.headers)) {
-      requestHeaders.set(key, value);
-    }
-
-    if (options.headers) {
-      const overrideHeaders = new Headers(options.headers);
-      overrideHeaders.forEach((value, key) => {
-        requestHeaders.set(key, value);
+    let requestHeaders: Headers;
+    try {
+      requestHeaders = new Headers({
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
       });
+
+      for (const [key, value] of Object.entries(this.headers)) {
+        requestHeaders.set(key, value);
+      }
+
+      if (options.headers) {
+        const overrideHeaders = new Headers(options.headers);
+        overrideHeaders.forEach((value, key) => {
+          requestHeaders.set(key, value);
+        });
+      }
+    } catch {
+      throw new SDKError(
+        'Invalid request headers configuration',
+        'INVALID_CONFIG'
+      );
     }
 
     if (options.signal?.aborted) {
@@ -344,12 +363,15 @@ export class SDK {
       let data: T;
       try {
         data = (await response.json()) as T;
-      } catch {
-        throw new SDKError(
-          'Failed to parse JSON response',
-          'INVALID_RESPONSE',
-          response.status
-        );
+      } catch (parseError) {
+        if (parseError instanceof SyntaxError) {
+          throw new SDKError(
+            'Failed to parse JSON response',
+            'INVALID_RESPONSE',
+            response.status
+          );
+        }
+        throw parseError;
       }
 
       return {
@@ -359,7 +381,11 @@ export class SDK {
       };
     } catch (error) {
       if (error instanceof SDKError) {
-        throw error;
+        throw new SDKError(
+          this.redact(error.message),
+          error.code,
+          error.statusCode
+        );
       }
 
       if (timedOut) {
@@ -400,7 +426,7 @@ export class SDK {
 
     return {
       apiKey: REDACTED_VALUE,
-      baseURL: this.baseURL,
+      baseURL: this.redact(this.baseURL),
       timeout: this.timeout,
       headers: redactedHeaders,
       hasCustomFetch: this.customFetch !== undefined,

@@ -4,8 +4,8 @@ Thank you for your interest in contributing! This guide covers local setup, code
 
 ## Prerequisites
 
-- **Node.js**: `>= 22.0.0` consumer floor; `^22.18.0 || ^24.11.0 || >=26.0.0` for local builds with `tsdown`. `.node-version` pins `22.22.3` for `nvm`, `fnm`, `mise`, or `asdf`.
-- **pnpm**: Pinned via `packageManager` in `package.json`. Run `corepack enable` so Corepack automatically activates the exact version.
+- **Node.js**: `>= 22.0.0` consumer floor; `^22.18.0 || ^24.11.0 || >=26.0.0` for local builds with `tsdown`. `.node-version` pins `22.22.3` for `fnm`, `mise`, or `asdf`; if you use `nvm` (which reads `.nvmrc`, not `.node-version`), run `nvm install "$(cat .node-version)"`.
+- **pnpm**: Pinned via `packageManager` in `package.json`. On Node.js 22–24, run `corepack enable` so Corepack automatically activates the exact version. Node.js 25+ no longer bundles Corepack—either install userland Corepack first (`npm install -g corepack && corepack enable`) or install the pinned `pnpm` version directly (e.g. `npm install -g pnpm@10.34.10`).
 
 ## Initial Setup
 

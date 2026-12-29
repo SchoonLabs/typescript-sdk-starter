@@ -61,6 +61,57 @@ describe('SDK', () => {
       expect(serialized).not.toContain('underscore-secret');
     });
 
+    it('redacts baseURL secrets in getConfig() while preserving the real request URL', async () => {
+      const mockUser: User = {
+        id: 1,
+        name: 'Path User',
+        email: 'path@example.com',
+      };
+      mockFetch.mockResolvedValueOnce(createJsonResponse(mockUser));
+
+      const pathSecretSdk = new SDK({
+        apiKey: 'path-secret-xyz',
+        baseURL: 'https://api.example.com/v1/path-secret-xyz',
+        fetch: mockFetch,
+      });
+
+      const config = pathSecretSdk.getConfig();
+      expect(config.baseURL).toBe('https://api.example.com/v1/[REDACTED]');
+      expect(JSON.stringify(config)).not.toContain('path-secret-xyz');
+
+      await pathSecretSdk.getUser(1);
+      const [calledUrl] = mockFetch.mock.calls[0] ?? [];
+      expect(calledUrl).toBe(
+        'https://api.example.com/v1/path-secret-xyz/users/1'
+      );
+    });
+
+    it('redacts whitespace-normalized sensitive header values in getConfig() and errors', async () => {
+      const paddedFetch = vi
+        .fn<FetchLike>()
+        .mockRejectedValueOnce(new Error('Rejected credential trimmed-secret'));
+      const paddedSdk = new SDK({
+        apiKey: '  padded-api-key  ',
+        headers: {
+          'X-API-Key': '  trimmed-secret  ',
+          'X-Trace': 'echo trimmed-secret and padded-api-key',
+        },
+        fetch: paddedFetch,
+      });
+
+      const config = paddedSdk.getConfig();
+      expect(config.headers['X-API-Key']).toBe('[REDACTED]');
+      expect(config.headers['X-Trace']).toBe('echo [REDACTED] and [REDACTED]');
+
+      await expect(paddedSdk.getUser(1)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(SDKError);
+        const sdkError = error as SDKError;
+        expect(sdkError.message).toBe('Rejected credential [REDACTED]');
+        expect(sdkError.message).not.toContain('trimmed-secret');
+        return true;
+      });
+    });
+
     it('uses safe RFC 2606 example defaults when optional fields are omitted', () => {
       const defaultSdk = new SDK({ apiKey: 'key-123' });
       const config = defaultSdk.getConfig();
@@ -278,20 +329,63 @@ describe('SDK', () => {
       });
     });
 
-    it('does not leak timeout timers if header construction throws synchronously', async () => {
+    it('converts invalid header construction errors into redacted INVALID_CONFIG without leaking timers', async () => {
       const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
       try {
-        const badHeaderSdk = new SDK({
+        const badNameSdk = new SDK({
           apiKey: 'secret',
           headers: { 'Invalid Header Name': 'value' },
           fetch: mockFetch,
         });
 
-        await expect(badHeaderSdk.getUser(1)).rejects.toThrow();
+        await expect(badNameSdk.getUser(1)).rejects.toMatchObject({
+          code: 'INVALID_CONFIG',
+        });
+
+        const newlineSecretSdk = new SDK({
+          apiKey: 'secret',
+          headers: { 'X-API-Key': 'secret-part1\r\nsecret-part2' },
+          fetch: mockFetch,
+        });
+
+        await expect(newlineSecretSdk.getUser(1)).rejects.toSatisfy(
+          (error: unknown) => {
+            expect(error).toBeInstanceOf(SDKError);
+            const sdkError = error as SDKError;
+            expect(sdkError.code).toBe('INVALID_CONFIG');
+            expect(sdkError.message).not.toContain('secret-part1');
+            expect(sdkError.message).not.toContain('secret-part2');
+            return true;
+          }
+        );
+
         expect(setTimeoutSpy).not.toHaveBeenCalled();
       } finally {
         setTimeoutSpy.mockRestore();
       }
+    });
+
+    it('redacts transport-thrown SDKError messages and drops unredacted causes', async () => {
+      const rawCause = new Error('raw super-secret-api-key');
+      const transportError = new SDKError(
+        'Proxy failed with super-secret-api-key',
+        'TRANSPORT_ERR',
+        502,
+        { cause: rawCause }
+      );
+      mockFetch.mockRejectedValueOnce(transportError);
+
+      await expect(sdk.getUser(1)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(SDKError);
+        expect(error).not.toBe(transportError);
+        const sdkError = error as SDKError;
+        expect(sdkError.code).toBe('TRANSPORT_ERR');
+        expect(sdkError.statusCode).toBe(502);
+        expect(sdkError.message).toBe('Proxy failed with [REDACTED]');
+        expect(sdkError.message).not.toContain('super-secret-api-key');
+        expect(sdkError.cause).toBeUndefined();
+        return true;
+      });
     });
 
     it('throws INVALID_RESPONSE when JSON parsing fails', async () => {
@@ -302,6 +396,50 @@ describe('SDK', () => {
       await expect(sdk.getUser(1)).rejects.toMatchObject({
         code: 'INVALID_RESPONSE',
         statusCode: 200,
+      });
+    });
+
+    it('preserves TIMEOUT and NETWORK_ERROR when response.json() fails for non-syntax reasons', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => {
+          throw new TypeError('Stream reset with super-secret-api-key');
+        },
+      } as unknown as Response);
+
+      await expect(sdk.getUser(1)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(SDKError);
+        const sdkError = error as SDKError;
+        expect(sdkError.code).toBe('NETWORK_ERROR');
+        expect(sdkError.message).toBe('Stream reset with [REDACTED]');
+        return true;
+      });
+
+      const bodyTimeoutSdk = new SDK({
+        apiKey: 'secret',
+        timeout: 20,
+        fetch: async (_input, init) =>
+          ({
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => {
+                  const abortError = new Error('Body read aborted');
+                  abortError.name = 'AbortError';
+                  reject(abortError);
+                });
+              }),
+          }) as unknown as Response,
+      });
+
+      await expect(bodyTimeoutSdk.getUser(1)).rejects.toMatchObject({
+        code: 'TIMEOUT',
       });
     });
 
@@ -372,6 +510,24 @@ describe('SDK', () => {
         code: 'API_ERROR',
         statusCode: 404,
       });
+    });
+
+    it('does not allow an extra id field on createUser to overwrite a seeded user', async () => {
+      const offlineSdk = new SDK({
+        apiKey: 'offline-key',
+        fetch: createFakeTransport(),
+      });
+
+      const originalUser1 = await offlineSdk.getUser(1);
+      const forgedPayload = {
+        id: 1,
+        name: 'Forged User',
+        email: 'forged@example.com',
+      } as Omit<User, 'id'>;
+
+      const created = await offlineSdk.createUser(forgedPayload);
+      expect(created.id).not.toBe(1);
+      expect(await offlineSdk.getUser(1)).toEqual(originalUser1);
     });
   });
 });
