@@ -43,6 +43,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:examples": "tsx examples/basic.ts && tsx examples/advanced.ts",
+    "test:consumers": "node scripts/test-consumers.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
